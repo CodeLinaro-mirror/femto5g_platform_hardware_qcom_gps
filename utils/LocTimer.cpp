@@ -104,11 +104,12 @@ public:
                  timer->mName, timer->mFd, timer->mIsRunning.load(), mTimers.size());
         if (timer->mFd == -1 || !timer->mIsRunning.load()) return false;
 
-        epoll_ctl(mEpollFd, EPOLL_CTL_DEL, timer->mFd, nullptr);
-        close(timer->mFd);
+        int fd = timer->mFd;
+        epoll_ctl(mEpollFd, EPOLL_CTL_DEL, fd, nullptr);
+        close(fd);
         timer->mFd = -1;
         timer->mIsRunning.store(false);
-        mTimers.erase(timer->mFd);
+        mTimers.erase(fd);
 
         return true;
     }
