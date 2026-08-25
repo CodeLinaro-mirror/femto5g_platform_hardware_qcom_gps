@@ -533,6 +533,8 @@ public:
     void updateTracking(LocationAPI* client, uint32_t sessionId,
             const TrackingOptions& updatedOptions, const TrackingOptions& oldOptions);
     bool checkAndSetSPEToRunforNHz(TrackingOptions & out);
+    void getNavMsgAuthStatus(GnssSvType svType, uint32_t sessionId);
+    uint32_t getNavMsgAuthStatusCommand(GnssSvType svType);
 
 #ifdef USE_GLIB
     void setConstrainedTunc(bool enable, float tuncConstraint,

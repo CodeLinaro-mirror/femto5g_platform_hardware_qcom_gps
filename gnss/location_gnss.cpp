@@ -78,6 +78,7 @@ static uint32_t getXtraStatus();
 static uint32_t registerXtraStatusUpdate(bool registerUpdate);
 static uint32_t configureUserConsentForXtra(const bool xtraUserConsent);
 static void setDebugSessionStatus(bool debugSessionStatus);
+static uint32_t getNavMsgAuthStatus(GnssSvType svType);
 
 #ifdef USE_GLIB
 static uint32_t setConstrainedTunc (bool enable, float tuncConstraint,
@@ -156,6 +157,7 @@ static const GnssInterface gGnssInterface = {
     registerXtraStatusUpdate,
     configureUserConsentForXtra,
     setDebugSessionStatus,
+    getNavMsgAuthStatus,
 #ifdef USE_GLIB
     // Only LE
     setConstrainedTunc,
@@ -420,6 +422,14 @@ static uint32_t configOsnmaEnablement(bool enable) {
 static void setDebugSessionStatus(bool debugSessionStatus) {
     if (NULL != gGnssAdapter) {
         gGnssAdapter->setDebugSessionStatusCommand(debugSessionStatus);
+    }
+}
+
+static uint32_t getNavMsgAuthStatus(GnssSvType svType) {
+    if (NULL != gGnssAdapter) {
+        return gGnssAdapter->getNavMsgAuthStatusCommand(svType);
+    } else {
+        return 0;
     }
 }
 
@@ -715,4 +725,5 @@ static int32_t dump(int fd, const char** args, uint32_t numArgs) {
     }
     return 0;
 }
+
 #endif // USE_GLIB

@@ -839,6 +839,7 @@ public:
     */
     virtual uint32_t setOptInStatus(bool userConsent);
 #endif
+    virtual uint32_t getNavMsgAuthStatus(GnssSvType svType) override;
 };
 
 #endif /* LOCATIONAPI_H */
