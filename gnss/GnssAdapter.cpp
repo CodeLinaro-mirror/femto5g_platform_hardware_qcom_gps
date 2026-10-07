@@ -3130,8 +3130,7 @@ GnssAdapter::updateClientsEventMask()
     ** engine hub is loaded successfully).
     ** Note: this need to be called from msg queue thread.
     */
-    if (1 == ContextBase::mGps_conf.EXTERNAL_DR_ENABLED ||
-        (true == isPreciseEnabled())) {
+    if (ContextBase::mIzat_process_conf.engineServiceEnabled) {
         mask |= LOC_API_ADAPTER_BIT_GNSS_MEASUREMENT;
         mask |= LOC_API_ADAPTER_BIT_GNSS_SV_POLYNOMIAL_REPORT;
         mask |= LOC_API_ADAPTER_BIT_PARSED_UNPROPAGATED_POSITION_REPORT;
@@ -3151,8 +3150,10 @@ GnssAdapter::updateClientsEventMask()
         if (mNHzNeeded) {
             mask |= LOC_API_ADAPTER_BIT_GNSS_NHZ_MEASUREMENT;
         }
-        LOC_LOGd("Auto usecase, Enable MEAS/POLY/EPHEMERIS - mask 0x%" PRIx64 "",
-                mask);
+        LOC_LOGd("engine service enabled %d, "
+                 "Enable MEAS/POLY/EPHEMERIS - mask 0x%" PRIx64,
+                 ContextBase::mIzat_process_conf.engineServiceEnabled,
+                 mask);
     } else if (true == isStandAloneCDParserPELib()) {
         mask |= LOC_API_ADAPTER_BIT_GNSS_SV_POLYNOMIAL_REPORT;
         mask |= LOC_API_ADAPTER_BIT_PARSED_UNPROPAGATED_POSITION_REPORT;
