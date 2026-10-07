@@ -405,6 +405,7 @@ class GnssAdapter : public LocAdapterBase {
     }
     inline void injectOdcpi(const Location& location);
     void fireOdcpiRequest(const OdcpiRequestInfo& request);
+    void sendEmergencyStatus();
     inline void setAddressRequestCb(const std::function<void(const Location&)>& addressRequestCb)
     { mAddressRequestCb = addressRequestCb;}
     inline void injectLocationAndAddr(const Location& location, const GnssCivicAddress& addr)
