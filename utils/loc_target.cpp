@@ -97,9 +97,12 @@ static int read_a_line(const char * file_path, char * line, int line_size)
         result = -1;
     } else {
         int len;
-        fgets(line, line_size, fp);
+        if (fgets(line, line_size, fp) == NULL) {
+            fclose(fp);
+            return -1;
+        }
         len = strlen(line);
-        while ('\n' == line[len-1]) {
+        while (len > 0 && '\n' == line[len-1]) {
             // If there is a new line at end of string, replace it with NULL
             line[len-1] = '\0';
             len--;
