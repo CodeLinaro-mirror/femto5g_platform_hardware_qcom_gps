@@ -39,6 +39,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <ctype.h>
+#include <cstdlib>
 #include <cutils/properties.h>
 #include <math.h>
 #include <arpa/inet.h>
@@ -133,6 +134,16 @@ void multiplexWithForTimeBasedRequest(TrackingOptions& current, const TrackingOp
     }
 }
 
+static SystemStatus* requireSystemStatus(const MsgTask* msgTask) {
+    SystemStatus* systemStatus = SystemStatus::getInstance(msgTask);
+    if (nullptr == systemStatus) {
+        // The adapter and its observers cannot operate without this singleton.
+        LOC_LOGe("Unable to initialize required SystemStatus instance");
+        std::abort();
+    }
+    return systemStatus;
+}
+
 GnssAdapter::GnssAdapter() :
     LocAdapterBase(0,
                    LocContext::getLocContext(LocContext::mLocationHalName),
@@ -163,7 +174,7 @@ GnssAdapter::GnssAdapter() :
     mOdcpiTimer(this),
     mKeepWarmRetryTimer(nullptr),
     mOdcpiRequest(),
-    mSystemStatus(SystemStatus::getInstance(mMsgTask)),
+    mSystemStatus(requireSystemStatus(mMsgTask)),
     mServerUrl(":"),
     mXtraObserver(this, mSystemStatus->getOsObserver(), mMsgTask),
     mMpXtraEnabled(true),
