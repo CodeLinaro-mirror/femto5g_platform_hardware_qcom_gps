@@ -45,6 +45,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netdb.h>
+#include <new>
 #include <GnssAdapter.h>
 #include <LocGlinkBase.h>
 #include <string>
@@ -6969,29 +6970,28 @@ void GnssAdapter::initRobustLocationConfig() {
     }
 }
 
-void GnssAdapter::configRobustLocation(bool enable, bool enableFor911) {
+void GnssAdapter::configRobustLocation(bool enable, bool enableFor911,
+        LocApiResponse* locApiResponse) {
     mLocConfigInfo.robustLocationConfigInfo.isValid = true;
     mLocConfigInfo.robustLocationConfigInfo.enable = enable;
     mLocConfigInfo.robustLocationConfigInfo.enableFor911 = enableFor911;
 
-    configRobustLocation();
+    configRobustLocation(locApiResponse);
 }
 
-void GnssAdapter::configRobustLocation() {
+void GnssAdapter::configRobustLocation(LocApiResponse* locApiResponse) {
     bool enable = false;
     bool enableFor911 = false;
 
-    if (mRlFeatureQwesEnabled) {
-        if (!mTimeBasedTrackingSessions.empty()) {
-            enable = mLocConfigInfo.robustLocationConfigInfo.enable;
-            enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
-        } else {
-            enable = false;
-            enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
-        }
-
-        mLocApi->configRobustLocation(enable, enableFor911, nullptr, true);
+    if (!mTimeBasedTrackingSessions.empty()) {
+        enable = mLocConfigInfo.robustLocationConfigInfo.enable;
+        enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
+    } else {
+        enable = false;
+        enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
     }
+
+    mLocApi->configRobustLocation(enable, enableFor911, locApiResponse, true);
 }
 
 uint32_t GnssAdapter::configRobustLocationCommand(
@@ -7016,12 +7016,17 @@ uint32_t GnssAdapter::configRobustLocationCommand(
             mEnable(enable),
             mEnableForE911(enableForE911) {}
         inline virtual void proc() const {
-            LocationError err = LOCATION_ERROR_NOT_SUPPORTED;
-            if (mAdapter.mRlFeatureQwesEnabled) {
-                err = LOCATION_ERROR_SUCCESS;
-                mAdapter.configRobustLocation(mEnable, mEnableForE911);
+            LocApiResponse* locApiResponse = new (std::nothrow) LocApiResponse(
+                    *mAdapter.getContext(),
+                    [&mAdapter = mAdapter, sessionId = mSessionId] (LocationError err) {
+                        mAdapter.reportResponse(err, sessionId);
+                    });
+            if (!locApiResponse) {
+                LOC_LOGe("memory alloc failed");
+                mAdapter.reportResponse(LOCATION_ERROR_GENERAL_FAILURE, mSessionId);
+                return;
             }
-            mAdapter.reportResponse(err, mSessionId);
+            mAdapter.configRobustLocation(mEnable, mEnableForE911, locApiResponse);
         }
     };
 
