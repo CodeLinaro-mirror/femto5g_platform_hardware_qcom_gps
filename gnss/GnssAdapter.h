@@ -422,6 +422,13 @@ class GnssAdapter : public LocAdapterBase {
         if (typeMask & NON_EMERGENCY_ODCPI) {
             mNonEsOdcpiReqCbMap.erase(priority);
         }
+        if (0 == mNonEsOdcpiReqCbMap.size()) {
+            /* deregister for WIFI request */
+            LOC_LOGv("Deregister REQUEST_WIFI");
+            updateEvtMask(
+                    LOC_API_ADAPTER_BIT_REQUEST_WIFI,
+                    LOC_REGISTRATION_MASK_DISABLED);
+        }
     }
     inline void injectOdcpi(const Location& location);
     void fireOdcpiRequest(const OdcpiRequestInfo& request);

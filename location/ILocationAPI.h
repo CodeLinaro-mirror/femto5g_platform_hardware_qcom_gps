@@ -831,6 +831,24 @@ public:
         match command with response.
     */
     virtual uint32_t getNavMsgAuthStatus(GnssSvType svType) = 0;
+
+    /** @brief
+        Adds a location injector for DBH position injection
+        @param
+        callback - Odcpi request Callback to convey start/stop/tbf for injection
+        priority --ODCPI priority
+        typeMask  -- ODCPI type emergency/non-emergency
+    */
+    virtual void odcpiInit(const odcpiRequestCallback& callback, OdcpiPrioritytype priority,
+                           OdcpiCallbackTypeMask typeMask) {};
+
+    /** @brief
+        Deregister a location injector for DBH position injection
+        @param
+        priority --ODCPI priority
+        typeMask  -- ODCPI type emergency/non-emergency
+    */
+    virtual void deRegisterOdcpi(OdcpiPrioritytype priority, OdcpiCallbackTypeMask typeMask){};
 };
 
 #endif /* ILOCATIONAPI_H */
