@@ -3092,6 +3092,7 @@ void GnssAdapter::saveTrackingSession(LocationAPI* client, uint32_t sessionId,
     if (nullptr != client) {
         LocationSessionKey key(client, sessionId);
         mTimeBasedTrackingSessions[key] = options;
+        updateClientsEventMask();
         if (getFgTrackingSessionCount() > 0) {
             configRobustLocation();
         }
@@ -3110,6 +3111,7 @@ void GnssAdapter::eraseTrackingSession(LocationAPI* client, uint32_t sessionId) 
                 configRobustLocation();
             }
         }
+        updateClientsEventMask();
         getSystemStatus()->setTrackingStatus(isInSession());
     }
 }
