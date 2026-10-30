@@ -791,6 +791,8 @@ GnssAdapter::convertSuplVersion(const GnssConfigSuplVersion suplVersion)
             return 0x00020000;
         case GNSS_CONFIG_SUPL_VERSION_2_0_2:
             return 0x00020002;
+        case GNSS_CONFIG_SUPL_VERSION_2_0_4:
+            return 0x00020004;
         case GNSS_CONFIG_SUPL_VERSION_1_0_0:
         default:
             return 0x00010000;
