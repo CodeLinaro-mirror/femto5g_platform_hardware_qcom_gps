@@ -632,6 +632,10 @@ void GnssAPIClient::onEngineLocationsInfoCb(uint32_t count,
         if (LOC_OUTPUT_ENGINE_SPE == locPtr->locOutputEngType) {
             foundSPE = true;
             break;
+        } else if (LOC_OUTPUT_ENGINE_FUSED == locPtr->locOutputEngType) {
+            // Report Fused PVT
+            foundSPE = true;
+            break;
         }
     }
     if (foundSPE) {
