@@ -43,6 +43,15 @@ ifeq ($(strip $(TARGET_BOARD_AUTO)),true)
     $(call soong_config_set, qtilocation, feature_locauto, true)
 endif #TARGET_BOARD_AUTO
 
+# Enable/disable CNE-based certificate download in pal-net-if, following the
+# same board-level signal (BOARD_USES_QCNE) that other CNE-dependent modules
+# already key off. Default is false.
+$(call soong_config_set, qtilocation, feature_cne_api, false)
+
+ifeq ($(BOARD_USES_QCNE),true)
+    $(call soong_config_set, qtilocation, feature_cne_api, true)
+endif
+
 endif # ifneq ($(BOARD_VENDOR_QCOM_GPS_LOC_API_HARDWARE),)
 
 ifeq ($(GPS_LOWI_ONLY_BUILD),true)
