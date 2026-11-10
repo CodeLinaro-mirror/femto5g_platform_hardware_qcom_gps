@@ -369,9 +369,18 @@ bool fill_conf_entry(const ConfPair& pair, const loc_param_s_type config_table[]
             LOC_LOGe("PARAM %s parameter type must be n, f, or s", config_entry->param_name);
              break;
       }
+      if (NULL != config_entry->param_set) {
+         if (entry_filled) {
+            *(config_entry->param_set) = 1;
+         } else {
+            *(config_entry->param_set) = 0;
+         }
+      }
       LOC_LOGd("param %s %s type: %d, entry filled %d",
          config_entry->param_name, pair.value ? pair.value : "(null)",
          config_entry->param_type, entry_filled);
+      // we found the entry, break out
+      break;
    }
    return entry_filled;
 }
