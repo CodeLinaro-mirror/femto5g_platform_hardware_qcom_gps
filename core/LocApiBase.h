@@ -329,6 +329,8 @@ public:
     virtual void setPreferredConstellation(GnssSvType type,
             LocApiResponse* adapterResponse=nullptr);
 #endif
+    virtual void getNavMsgAuthStatus(GnssSvType svType, uint32_t sessionId,
+            LocApiResponse* adapterResponse=nullptr);
 };
 
 class RealtimeEstimator {

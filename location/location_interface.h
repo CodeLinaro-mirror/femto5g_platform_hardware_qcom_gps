@@ -86,6 +86,7 @@ struct GnssInterface {
     uint32_t (*gnssRegisterXtraStatusUpdate)(bool registerUpdate);
     uint32_t (*configureUserConsentForXtra) (const bool xtraUserConsent);
     void (*setDebugSessionStatus)(bool debugSessionStatus);
+    uint32_t (*getNavMsgAuthStatus) (GnssSvType svType);
 
 #ifdef USE_GLIB
     // Only LE
