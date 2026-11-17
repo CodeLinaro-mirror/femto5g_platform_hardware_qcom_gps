@@ -3970,4 +3970,10 @@ struct GnssMapMatchedData {
 
 };
 
+typedef std::function<void(
+    int calibrationStatusMask,
+    int calibrationConfidencePct,
+    int drSolutionStatusMask
+)> QdrCalibrationStatusUpdateCb;
+
 #endif /* LOCATIONDATATYPES_H */

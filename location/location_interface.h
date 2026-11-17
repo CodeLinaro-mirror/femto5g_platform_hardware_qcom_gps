@@ -165,6 +165,7 @@ struct GnssInterface {
     uint32_t (*configOsnmaEnablement) (bool enable);
     uint32_t (*gnssInjectMmfData) (const GnssMapMatchedData& data);
     uint32_t (*configureUserConsentForXtra) (const bool xtraUserConsent);
+    bool (*requestQdrCalibrationStatus)(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback);
 };
 
 struct BatchingInterface {

@@ -160,6 +160,7 @@ static uint32_t registerXtraStatusUpdate(bool registerUpdate);
 static void configPrecisePositioning(uint32_t featureId, bool enable, std::string appHash);
 static uint32_t gnssInjectMmfData(const GnssMapMatchedData& data);
 static uint32_t configureUserConsentForXtra(const bool xtraUserConsent);
+static bool requestQdrCalibrationStatus(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback);
 
 static const GnssInterface gGnssInterface = {
     sizeof(GnssInterface),
@@ -235,6 +236,7 @@ static const GnssInterface gGnssInterface = {
     configOsnmaEnablement,
     gnssInjectMmfData,
     configureUserConsentForXtra,
+    requestQdrCalibrationStatus,
 };
 
 #ifndef DEBUG_X86
@@ -820,5 +822,13 @@ static uint32_t configureUserConsentForXtra(const bool xtraUserConsent) {
         return gGnssAdapter->gnssInjectXtraUserConsentCommand(xtraUserConsent);
     } else {
         return 0;
+    }
+}
+
+static bool requestQdrCalibrationStatus(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback) {
+    if (NULL != gGnssAdapter) {
+        return gGnssAdapter->requestQdrCalibrationStatus(requestQdrCalibrationCallback);
+    } else {
+        return false;
     }
 }
