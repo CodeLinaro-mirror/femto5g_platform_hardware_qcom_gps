@@ -189,7 +189,8 @@ GnssAdapter::GnssAdapter() :
     mAppHash(""),
     m3GppSourceMask(QDGNSS_3GPP_SOURCE_UNKNOWN),
     mNmeaReqEngTypeMask(LOC_REQ_ENGINE_FUSED_BIT),
-    mResponseTimer(this, (LocationError)0, (uint32_t)0)
+    mResponseTimer(this, (LocationError)0, (uint32_t)0),
+    mQdrCalibrationStatusCallback(nullptr)
 {
     LOC_LOGd("Constructor %p", this);
     mLocPositionMode.mode = LOC_POSITION_MODE_INVALID;
@@ -4798,6 +4799,30 @@ GnssAdapter::reportEnginePositions(unsigned int count,
                                engLocation->locationExtended,
                                engLocation->sessionStatus,
                                engLocation->location.tech_mask);
+
+                //For fused position call the QDR LocationSDK calibrationStatusUpdate callback
+                // when there is any change to any one of the QDR status parameters.
+                if ((nullptr != mQdrCalibrationStatusCallback) &&
+                    (mQdrStatusParams.prevCalibrationStatus != 
+                        engLocation->locationExtended.calibrationStatus
+                    || mQdrStatusParams.prevCalibrationPercent !=
+                        engLocation->locationExtended.calibrationConfidence
+                    || mQdrStatusParams.prevDrSolutionMask !=
+                        engLocation->locationExtended.drSolutionStatusMask)) {
+
+                        mQdrCalibrationStatusCallback(
+                            engLocation->locationExtended.calibrationStatus,
+                            engLocation->locationExtended.calibrationConfidence,
+                            engLocation->locationExtended.drSolutionStatusMask);
+
+                        //Update the QdrStatusParams as there is a change
+                        mQdrStatusParams.prevCalibrationStatus =
+                           engLocation->locationExtended.calibrationStatus;
+                        mQdrStatusParams.prevCalibrationPercent =
+                           engLocation->locationExtended.calibrationConfidence;
+                        mQdrStatusParams.prevDrSolutionMask =
+                           engLocation->locationExtended.drSolutionStatusMask;
+                }
             }
 
             if (needReportEnginePositions) {
@@ -9017,5 +9042,11 @@ bool GnssAdapter::reportZppBestAvailableFix(LocGpsLocation &zppLoc,
         sendMsg(new MsgReportZppPosition(*this,
                     zppLoc, location_extended, LOC_SESS_INTERMEDIATE, tech_mask));
     }
+    return true;
+}
+
+bool GnssAdapter::requestQdrCalibrationStatus(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback) {
+    LOC_LOGv("Register for QDR calibration status.");
+    mQdrCalibrationStatusCallback = requestQdrCalibrationCallback;
     return true;
 }

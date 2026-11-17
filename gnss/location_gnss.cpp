@@ -128,6 +128,7 @@ static uint32_t configOsnmaEnablement(bool enable);
 static uint32_t getXtraStatus();
 static uint32_t registerXtraStatusUpdate(bool registerUpdate);
 static void configPrecisePositioning(uint32_t featureId, bool enable, const std::string& appHash);
+static bool requestQdrCalibrationStatus(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback);
 
 static const GnssInterface gGnssInterface = {
     sizeof(GnssInterface),
@@ -201,6 +202,7 @@ static const GnssInterface gGnssInterface = {
     configPrecisePositioning,
     configMerkleTree,
     configOsnmaEnablement,
+    requestQdrCalibrationStatus,
 };
 
 #ifndef DEBUG_X86
@@ -766,5 +768,13 @@ static uint32_t configOsnmaEnablement(bool enable) {
 #endif
     } else {
         return 0;
+    }
+}
+
+static bool requestQdrCalibrationStatus(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback) {
+    if (NULL != gGnssAdapter) {
+        return gGnssAdapter->requestQdrCalibrationStatus(requestQdrCalibrationCallback);
+    } else {
+        return false;
     }
 }

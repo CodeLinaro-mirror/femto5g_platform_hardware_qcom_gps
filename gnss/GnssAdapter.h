@@ -232,6 +232,12 @@ private:
     LogGnssLatency mLogLatency;
 };
 
+struct QdrStatusParams {
+    int prevCalibrationStatus;
+    int prevCalibrationPercent;
+    int prevDrSolutionMask;
+};
+
 class GnssAdapter : public LocAdapterBase {
 
     LocGlinkBase* mLocGlinkProxy;
@@ -415,6 +421,10 @@ class GnssAdapter : public LocAdapterBase {
 
     /*==== Qesdk Feature Status ========================================================*/
     std::string mAppHash;
+
+    /*==== LocationSDK QDR Calibration status callback ========================================================*/
+    QdrCalibrationStatusUpdateCb mQdrCalibrationStatusCallback;
+    QdrStatusParams mQdrStatusParams;
 
 protected:
 
@@ -846,6 +856,8 @@ public:
     void handleQesdkQwesStatusFromEHub(
             const std::unordered_map<LocationQwesFeatureType, bool> &featureMap);
 
+    /*==== QDR LocationSDK calls ==========================================================*/
+    bool requestQdrCalibrationStatus(QdrCalibrationStatusUpdateCb requestQdrCalibrationCallback);
 };
 
 #endif //GNSS_ADAPTER_H

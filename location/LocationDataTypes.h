@@ -3650,4 +3650,10 @@ typedef std::function<void(
     QDgnss3GppSourceBitMask    modem3GppSourceMask
 )> QDgnssModem3GppAvailCb;
 
+typedef std::function<void(
+    int calibrationStatusMask,
+    int calibrationConfidencePct,
+    int drSolutionStatusMask
+)> QdrCalibrationStatusUpdateCb;
+
 #endif /* LOCATIONDATATYPES_H */
