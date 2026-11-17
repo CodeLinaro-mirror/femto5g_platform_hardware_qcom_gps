@@ -553,8 +553,10 @@ public:
     void configLeverArm(uint32_t sessionId, const LeverArmConfigInfo& configInfo);
 #endif
     void initRobustLocationConfig(); // Initial RL Config
-    void configRobustLocation(bool enable, bool enableForE911); // Command based config
-    void configRobustLocation(); // Session based config
+    void configRobustLocation(bool enable, bool enableForE911,
+            LocApiResponse* locApiResponse = nullptr); // Command based config
+    void configRobustLocation(
+            LocApiResponse* locApiResponse = nullptr); // Session based config
 #ifdef USE_GLIB
     void configMinGpsWeek(uint32_t sessionId, uint16_t minGpsWeek);
 #endif
