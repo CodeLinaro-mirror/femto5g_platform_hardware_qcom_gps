@@ -502,8 +502,10 @@ public:
                                          const TrackingOptions& trackingOptions);
     void startTimeBasedTracking(LocationAPI* client, uint32_t sessionId,
             const TrackingOptions& trackingOptions);
-    bool stopTimeBasedTrackingMultiplex(LocationAPI* client, uint32_t id);
-    void stopTracking(LocationAPI* client = nullptr, uint32_t id = 0);
+    bool stopTimeBasedTrackingMultiplex(LocationAPI* client, uint32_t id,
+                                        bool reportResponseToClient = true);
+    void stopTracking(LocationAPI* client = nullptr, uint32_t id = 0,
+                      bool reportResponseToClient = true);
     bool updateTrackingMultiplex(LocationAPI* client, uint32_t id,
             const TrackingOptions& trackingOptions);
     void updateTracking(LocationAPI* client, uint32_t sessionId,
@@ -693,6 +695,10 @@ public:
                                      enum loc_sess_status status,
                                      LocPosTechMask techMask,
                                      int msInWeek = -1);
+    virtual bool reportDbtPositionEvent(const UlpLocation& ulpLocation,
+                                        const GpsLocationExtended& locationExtended,
+                                        enum loc_sess_status status,
+                                        LocPosTechMask techMask) override;
     void reportEnginePositionsEvent(unsigned int count,
                                     EngineLocationInfo* locationArr);
     virtual void reportPropogatedPuncEvent(LocGpsLocation gpsLocation);
@@ -750,6 +756,10 @@ public:
                         const GpsLocationExtended &locationExtended,
                         enum loc_sess_status status,
                         LocPosTechMask techMask);
+    void reportDbtPosition(const UlpLocation &ulpLocation,
+                           const GpsLocationExtended &locationExtended,
+                           enum loc_sess_status status,
+                           LocPosTechMask techMask);
     void reportPositionNmea(const UlpLocation& ulpLocation,
                             const GpsLocationExtended& locationExtended,
                             enum loc_sess_status status,

@@ -251,6 +251,12 @@ public:
             const GnssSignalTypeMask& gpsSignalTypeConfigMask, bool isSetResponse);
     //Unsolicted NTN config update event from Modem
     virtual void reportNtnConfigUpdateEvent(const GnssSignalTypeMask& gpsSignalTypeConfigMask);
+    // Distance based tracking fix from Modem, only for distance based tracking clients,
+    // returns true if handled
+    virtual bool reportDbtPositionEvent(const UlpLocation& location,
+                                        const GpsLocationExtended& locationExtended,
+                                        enum loc_sess_status status,
+                                        LocPosTechMask loc_technology_mask);
 };
 
 } // namespace loc_core
