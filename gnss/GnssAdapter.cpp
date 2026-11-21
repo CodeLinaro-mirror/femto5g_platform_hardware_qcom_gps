@@ -204,6 +204,7 @@ GnssAdapter::GnssAdapter() :
     mIsNtnStatusValid(false),
     mNtnSignalTypeConfigMask(GNSS_SIGNAL_GPS_L1CA|GNSS_SIGNAL_GPS_L5),
     mAndroidReportSpeOnly(true),
+    mOdcpiCtrlEnabled(false),
     mIsWakeLockActive(false),
 #ifdef _ANDROID_
     mWakeLockEnableTbfThreshold(10000)
@@ -242,12 +243,16 @@ GnssAdapter::GnssAdapter() :
     // init default nmea setting based on gps.conf
     // init default nmea setting and wake lock TBF threshold based on gps.conf
     uint32_t DATUM_TYPE = 0;
+    uint32_t odcpiCtrlEnabled = 0;
     const loc_param_s_type nmea_conf_params[] = {
         {"DATUM_TYPE", &DATUM_TYPE, NULL, 'n'},
         {"WAKE_LOCK_ENABLE_TBF_THRESHOLD", &mWakeLockEnableTbfThreshold, NULL, 'n'},
         {"ANDROID_REPORT_SPE_ONLY", &mAndroidReportSpeOnly, NULL, 'n'},
+        {"ODCPI_NETWORK_CTRL_ENABLED", &odcpiCtrlEnabled, NULL, 'n'},
     };
     UTIL_READ_CONF(LOC_PATH_GPS_CONF, nmea_conf_params);
+    mOdcpiCtrlEnabled = (0 != odcpiCtrlEnabled);
+    LOC_LOGd("mOdcpiCtrlEnabled: %d", mOdcpiCtrlEnabled);
 #ifdef _ANDROID_
     // Update mNmeaReqEngTypeMask based on ANDROID_REPORT_SPE_ONLY config:
     // if ANDROID_REPORT_SPE_ONLY = true, use SPE engine for NMEA;
@@ -3125,8 +3130,7 @@ GnssAdapter::updateClientsEventMask()
     ** engine hub is loaded successfully).
     ** Note: this need to be called from msg queue thread.
     */
-    if (1 == ContextBase::mGps_conf.EXTERNAL_DR_ENABLED ||
-        (true == isPreciseEnabled())) {
+    if (ContextBase::mIzat_process_conf.engineServiceEnabled) {
         mask |= LOC_API_ADAPTER_BIT_GNSS_MEASUREMENT;
         mask |= LOC_API_ADAPTER_BIT_GNSS_SV_POLYNOMIAL_REPORT;
         mask |= LOC_API_ADAPTER_BIT_PARSED_UNPROPAGATED_POSITION_REPORT;
@@ -3146,8 +3150,10 @@ GnssAdapter::updateClientsEventMask()
         if (mNHzNeeded) {
             mask |= LOC_API_ADAPTER_BIT_GNSS_NHZ_MEASUREMENT;
         }
-        LOC_LOGd("Auto usecase, Enable MEAS/POLY/EPHEMERIS - mask 0x%" PRIx64 "",
-                mask);
+        LOC_LOGd("engine service enabled %d, "
+                 "Enable MEAS/POLY/EPHEMERIS - mask 0x%" PRIx64,
+                 ContextBase::mIzat_process_conf.engineServiceEnabled,
+                 mask);
     } else if (true == isStandAloneCDParserPELib()) {
         mask |= LOC_API_ADAPTER_BIT_GNSS_SV_POLYNOMIAL_REPORT;
         mask |= LOC_API_ADAPTER_BIT_PARSED_UNPROPAGATED_POSITION_REPORT;
@@ -6065,9 +6071,6 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
             if (!(mOdcpiStateMask & ODCPI_REQ_ACTIVE)  && false == mOdcpiTimer.isActive()) {
                 fireOdcpiRequest(request);
                 mOdcpiStateMask |= ODCPI_REQ_ACTIVE;
-                if (nullptr != mEsStatusCb) {
-                    mEsStatusCb(request.isEmergencyMode);
-                }
                 mOdcpiTimer.start();
                 sendEmergencyCallStatusEvent = true;
             // if the current active odcpi session is non-emergency, and the new
@@ -6077,9 +6080,6 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
                        true == request.isEmergencyMode) {
                 fireOdcpiRequest(request);
                 mOdcpiStateMask |= ODCPI_REQ_ACTIVE;
-                if (nullptr != mEsStatusCb) {
-                    mEsStatusCb(request.isEmergencyMode);
-                }
                 if (true == mOdcpiTimer.isActive()) {
                     mOdcpiTimer.restart();
                 } else {
@@ -6091,9 +6091,6 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
             // before requesting new ODCPI to avoid spamming ODCPI requests
             } else if (!(mOdcpiStateMask & ODCPI_REQ_ACTIVE) && true == mOdcpiTimer.isActive()) {
                 mOdcpiStateMask |= ODCPI_REQ_ACTIVE;
-                if (nullptr != mEsStatusCb) {
-                    mEsStatusCb(request.isEmergencyMode);
-                }
                 sendEmergencyCallStatusEvent = true;
             }
             mOdcpiRequest = request;
@@ -6109,22 +6106,12 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
             LOC_LOGd("request: type %d, isEmergency %d", request.type, request.isEmergencyMode);
             fireOdcpiRequest(request);
             mOdcpiStateMask = 0;
-            sendEmergencyCallStatusEvent = true;
-            if (nullptr != mEsStatusCb) {
-                mEsStatusCb(false);
-            }
         } else {
             LOC_LOGe("Invalid ODCPI request type.");
         }
 
-        // Raise InEmergencyCall event
         if (sendEmergencyCallStatusEvent && request.isEmergencyMode) {
-            SystemStatus* systemstatus = getSystemStatus();
-            if (nullptr != systemstatus) {
-                systemstatus->eventInEmergencyCall(0 != mOdcpiStateMask);
-            } else {
-                LOC_LOGe("Failed to get system status instance.");
-            }
+            sendEmergencyStatus();
         }
     } else {
         LOC_LOGw("ODCPI request not supported");
@@ -6349,6 +6336,16 @@ void GnssAdapter::deRegisterOdcpiCommand(OdcpiPrioritytype priority,
 }
 
 void GnssAdapter::fireOdcpiRequest(const OdcpiRequestInfo& request) {
+    // Without any network connection a non-emergency ODCPI request cannot be
+    // served. Emergency requests are always forwarded regardless of network
+    // availability;
+    // STOP requests are not blocked to avoid session leak for non-GMS case.
+    // For GMS case, STOP requests will never reach framework.
+    if (mOdcpiCtrlEnabled && ODCPI_REQUEST_TYPE_START == request.type &&
+            !request.isEmergencyMode && !isNetworkConnected()) {
+        LOC_LOGw("No network connection, drop non-emergency ODCPI request");
+        return;
+    }
     if (request.isEmergencyMode) {
         mControlCallbacks.odcpiReqCb(request);
     } else {
@@ -6510,6 +6507,17 @@ void GnssAdapter::odcpiTimerExpire()
         mInjectedWifiFixUsed = true;
 
         mOdcpiTimer.stop();
+        sendEmergencyStatus();
+    }
+}
+
+void GnssAdapter::sendEmergencyStatus() {
+    if (nullptr != mEsStatusCb) {
+        mEsStatusCb(mInEmergency);
+    }
+    SystemStatus* systemstatus = getSystemStatus();
+    if (nullptr != systemstatus) {
+        systemstatus->eventInEmergencyCall(mInEmergency);
     }
 }
 
