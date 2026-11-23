@@ -1205,6 +1205,14 @@ bool RealtimeEstimator::fillAdditionalTimestamps(
              timePairQtimerNsec, curQTimerNSec, qtimerNsecAtOrigin,
              curBootTimeNs, bootTimeNsAtOrigin, bootTimeUnc, gptpTime, gPTPValidity);
 
+    // The PVT applicable time (qtimerNsecAtOrigin) can be ahead of the current qtimer
+    // (the modem reports a PVT valid for an upcoming epoch), which makes the derived
+    // CLOCK_BOOTTIME based timestamp lie in the future. elapsedRealtime must not be in
+    // the future, so report it current time.
+    if (bootTimeNsAtOrigin > curBootTimeNs) {
+        bootTimeNsAtOrigin = curBootTimeNs;
+    }
+
     if (bootTimeNsAtOrigin > 0) {
         return true;
     } else {
