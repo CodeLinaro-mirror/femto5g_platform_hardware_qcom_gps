@@ -229,11 +229,7 @@ void ContextBase::readConfig()
     /* default configuration value of constrained time uncertainty mode:
       feature disabled, time uncertainty threshold defined by modem,
       and unlimited power budget */
-#ifdef FEATURE_AUTOMOTIVE
-    mIzat_conf.CONSTRAINED_TIME_UNCERTAINTY_ENABLED = 1;
-#else
     mIzat_conf.CONSTRAINED_TIME_UNCERTAINTY_ENABLED = 0;
-#endif
     mIzat_conf.CONSTRAINED_TIME_UNCERTAINTY_THRESHOLD = 0.0;
     mIzat_conf.CONSTRAINED_TIME_UNCERTAINTY_ENERGY_BUDGET = 0;
 
