@@ -805,6 +805,24 @@ public:
     */
     virtual uint32_t configureUserConsentForXtra(const bool xtraUserConsent) override;
     virtual uint32_t getNavMsgAuthStatus(GnssSvType svType) override;
+
+    /** @brief
+        Adds a LIA location injector for DBH position injection
+        @param
+        callback - Odcpi request Callback to convey start/stop/tbf for injection
+        priority --ODCPI priority
+        typeMask  -- ODCPI type emergency/non-emergency
+    */
+    virtual void odcpiInit(const odcpiRequestCallback& callback, OdcpiPrioritytype priority,
+                           OdcpiCallbackTypeMask typeMask) override;
+
+    /** @brief
+        Deregister a LIA location injector for DBH position injection
+        @param
+        priority --ODCPI priority
+        typeMask  -- ODCPI type emergency/non-emergency
+    */
+    virtual void deRegisterOdcpi(OdcpiPrioritytype priority, OdcpiCallbackTypeMask typeMask) override;
 };
 
 #endif /* LOCATIONAPI_H */

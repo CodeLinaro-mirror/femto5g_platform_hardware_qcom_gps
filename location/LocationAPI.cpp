@@ -1080,6 +1080,33 @@ void LocationControlAPI::powerStateEvent(PowerStateType powerState) {
     pthread_mutex_unlock(&gDataMutex);
 }
 
+void LocationControlAPI::odcpiInit(const odcpiRequestCallback& callback,
+                                   OdcpiPrioritytype priority, OdcpiCallbackTypeMask typeMask) {
+    pthread_mutex_lock(&gDataMutex);
+
+    if (gData.gnssInterface != NULL) {
+        gData.gnssInterface->odcpiInit(callback, priority, typeMask);
+    }
+    else {
+        LOC_LOGe("No gnss interface available for Location Control API");
+    }
+
+    pthread_mutex_unlock(&gDataMutex);
+}
+
+void LocationControlAPI::deRegisterOdcpi(OdcpiPrioritytype priority, OdcpiCallbackTypeMask typeMask) {
+    pthread_mutex_lock(&gDataMutex);
+
+    if (gData.gnssInterface != NULL) {
+        gData.gnssInterface->deRegisterOdcpi(priority, typeMask);
+    }
+    else {
+        LOC_LOGe("No gnss interface available for Location Control API");
+    }
+
+    pthread_mutex_unlock(&gDataMutex);
+}
+
 uint32_t LocationControlAPI::updateCallbacks(LocationControlCallbacks& callbacks)
 {
     uint32_t retVal = 0;
