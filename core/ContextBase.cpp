@@ -105,7 +105,7 @@ void ContextBase::readConfig()
     // By default no positioning protocol is selected on A-GLONASS system
     mGps_conf.A_GLONASS_POS_PROTOCOL_SELECT = 0;
 
-    char   NMEA_REPORT_RATE[LOC_MAX_PARAM_STRING]; // 1HZ or NHZ
+    char   NMEA_REPORT_RATE[LOC_MAX_PARAM_STRING] = "NHZ"; // 1HZ or NHZ
     {
        const loc_param_s_type gps_conf_table[] =
        {
@@ -288,6 +288,8 @@ void ContextBase::readIZatConfForValueAddedProcess() {
    uint32_t paramCnt = sizeof (loc_process_enable_table)/ sizeof(loc_param_s_type);
    do {
       process_name[0] = 0;
+      process_status[0] = 0;
+      process_argument[0] = 0;
       if (loc_read_conf_r_long(conf_fp, loc_process_enable_table,
                                paramCnt, LOC_MAX_PARAM_STRING)) {
          break;
@@ -456,7 +458,7 @@ void ContextBase::setEngineCapabilities(uint8_t *featureList, bool gnssMeasureme
 
             if (!isSapModeKnown) {
                 /* Check if SAP is PREMIUM_ENV_AIDING in izat.conf */
-                char conf_feature_sap[LOC_MAX_PARAM_STRING];
+                char conf_feature_sap[LOC_MAX_PARAM_STRING] = "MODEM_DEFAULT";
                 loc_param_s_type izat_conf_feature_table[] =
                 {
                     { "SAP",           &conf_feature_sap,           &isSapModeKnown, 's' }

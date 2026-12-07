@@ -39,11 +39,13 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <ctype.h>
+#include <cstdlib>
 #include <cutils/properties.h>
 #include <math.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netdb.h>
+#include <new>
 #include <GnssAdapter.h>
 #include <LocGlinkBase.h>
 #include <string>
@@ -133,6 +135,16 @@ void multiplexWithForTimeBasedRequest(TrackingOptions& current, const TrackingOp
     }
 }
 
+static SystemStatus* requireSystemStatus(const MsgTask* msgTask) {
+    SystemStatus* systemStatus = SystemStatus::getInstance(msgTask);
+    if (nullptr == systemStatus) {
+        // The adapter and its observers cannot operate without this singleton.
+        LOC_LOGe("Unable to initialize required SystemStatus instance");
+        std::abort();
+    }
+    return systemStatus;
+}
+
 GnssAdapter::GnssAdapter() :
     LocAdapterBase(0,
                    LocContext::getLocContext(LocContext::mLocationHalName),
@@ -163,7 +175,7 @@ GnssAdapter::GnssAdapter() :
     mOdcpiTimer(this),
     mKeepWarmRetryTimer(nullptr),
     mOdcpiRequest(),
-    mSystemStatus(SystemStatus::getInstance(mMsgTask)),
+    mSystemStatus(requireSystemStatus(mMsgTask)),
     mServerUrl(":"),
     mXtraObserver(this, mSystemStatus->getOsObserver(), mMsgTask),
     mMpXtraEnabled(true),
@@ -3081,6 +3093,7 @@ void GnssAdapter::saveTrackingSession(LocationAPI* client, uint32_t sessionId,
     if (nullptr != client) {
         LocationSessionKey key(client, sessionId);
         mTimeBasedTrackingSessions[key] = options;
+        updateClientsEventMask();
         if (getFgTrackingSessionCount() > 0) {
             configRobustLocation();
         }
@@ -3099,6 +3112,7 @@ void GnssAdapter::eraseTrackingSession(LocationAPI* client, uint32_t sessionId) 
                 configRobustLocation();
             }
         }
+        updateClientsEventMask();
         getSystemStatus()->setTrackingStatus(isInSession());
     }
 }
@@ -6773,6 +6787,51 @@ uint32_t GnssAdapter::gnssGetSecondaryBandConfigCommand() {
 }
 #endif
 
+// Query the navigation message authentication status (Galileo OSNMA) from
+// the modem. The result is packed into a GnssConfig and reported up via
+// LocApiBase::reportGnssConfig(), reusing the config-query report path.
+void
+GnssAdapter::getNavMsgAuthStatus(GnssSvType svType, uint32_t sessionId) {
+
+    LocApiResponse* locApiResponse = new LocApiResponse(*getContext(),
+            [this, sessionId] (LocationError err) {
+            reportResponse(err, sessionId);});
+    if (!locApiResponse) {
+        LOC_LOGe("memory alloc failed");
+    }
+
+    mLocApi->getNavMsgAuthStatus(svType, sessionId, locApiResponse);
+}
+
+uint32_t
+GnssAdapter::getNavMsgAuthStatusCommand(GnssSvType svType) {
+
+    // generated session id will be none-zero
+    uint32_t sessionId = generateSessionId();
+    LOC_LOGd("session id %u, svType %d", sessionId, (int)svType);
+
+    struct MsgGetNavMsgAuthStatus : public LocMsg {
+        GnssAdapter& mAdapter;
+        GnssSvType   mSvType;
+        uint32_t     mSessionId;
+        inline MsgGetNavMsgAuthStatus(GnssAdapter& adapter,
+                              GnssSvType svType,
+                              uint32_t sessionId) :
+            LocMsg(),
+            mAdapter(adapter),
+            mSvType(svType),
+            mSessionId(sessionId) {}
+        inline virtual void proc() const {
+            mAdapter.getNavMsgAuthStatus(mSvType, mSessionId);
+        }
+    };
+
+    if (sessionId != 0) {
+        sendMsg(new MsgGetNavMsgAuthStatus(*this, svType, sessionId));
+    }
+    return sessionId;
+}
+
 #ifdef USE_GLIB
 void GnssAdapter::configLeverArm(uint32_t sessionId, const LeverArmConfigInfo& configInfo) {
     LocationError err = LOCATION_ERROR_NOT_SUPPORTED;
@@ -6958,29 +7017,28 @@ void GnssAdapter::initRobustLocationConfig() {
     }
 }
 
-void GnssAdapter::configRobustLocation(bool enable, bool enableFor911) {
+void GnssAdapter::configRobustLocation(bool enable, bool enableFor911,
+        LocApiResponse* locApiResponse) {
     mLocConfigInfo.robustLocationConfigInfo.isValid = true;
     mLocConfigInfo.robustLocationConfigInfo.enable = enable;
     mLocConfigInfo.robustLocationConfigInfo.enableFor911 = enableFor911;
 
-    configRobustLocation();
+    configRobustLocation(locApiResponse);
 }
 
-void GnssAdapter::configRobustLocation() {
+void GnssAdapter::configRobustLocation(LocApiResponse* locApiResponse) {
     bool enable = false;
     bool enableFor911 = false;
 
-    if (mRlFeatureQwesEnabled) {
-        if (!mTimeBasedTrackingSessions.empty()) {
-            enable = mLocConfigInfo.robustLocationConfigInfo.enable;
-            enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
-        } else {
-            enable = false;
-            enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
-        }
-
-        mLocApi->configRobustLocation(enable, enableFor911, nullptr, true);
+    if (!mTimeBasedTrackingSessions.empty()) {
+        enable = mLocConfigInfo.robustLocationConfigInfo.enable;
+        enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
+    } else {
+        enable = false;
+        enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
     }
+
+    mLocApi->configRobustLocation(enable, enableFor911, locApiResponse, true);
 }
 
 uint32_t GnssAdapter::configRobustLocationCommand(
@@ -7005,12 +7063,17 @@ uint32_t GnssAdapter::configRobustLocationCommand(
             mEnable(enable),
             mEnableForE911(enableForE911) {}
         inline virtual void proc() const {
-            LocationError err = LOCATION_ERROR_NOT_SUPPORTED;
-            if (mAdapter.mRlFeatureQwesEnabled) {
-                err = LOCATION_ERROR_SUCCESS;
-                mAdapter.configRobustLocation(mEnable, mEnableForE911);
+            LocApiResponse* locApiResponse = new (std::nothrow) LocApiResponse(
+                    *mAdapter.getContext(),
+                    [&mAdapter = mAdapter, sessionId = mSessionId] (LocationError err) {
+                        mAdapter.reportResponse(err, sessionId);
+                    });
+            if (!locApiResponse) {
+                LOC_LOGe("memory alloc failed");
+                mAdapter.reportResponse(LOCATION_ERROR_GENERAL_FAILURE, mSessionId);
+                return;
             }
-            mAdapter.reportResponse(err, mSessionId);
+            mAdapter.configRobustLocation(mEnable, mEnableForE911, locApiResponse);
         }
     };
 

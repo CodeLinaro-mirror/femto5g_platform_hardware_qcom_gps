@@ -423,23 +423,31 @@ void SystemStatusPdr::dump()
 SystemStatusNavData::SystemStatusNavData(const GnssEngineDebugDataInfo& info)
 {
    memset(mNav, 0, sizeof(mNav));
-   for (int i = 0; i < info.navDataLen; i++) {
+   for (uint32_t i = 0; i < info.navDataLen && i < GNSS_MAX_SV_INFO_LIST_SIZE; i++) {
         int offset = 0;
         GnssNavDataInfo navInfo  = info.navData[i];
 
         if (0 == navInfo.gnssSvId) continue;
         if (navInfo.gnssSvType == GNSS_SV_TYPE_GPS) {
+            if (navInfo.gnssSvId < GPS_SV_ID_MIN || navInfo.gnssSvId > GPS_SV_ID_MAX) continue;
             offset = GPS_SV_INDEX_OFFSET + navInfo.gnssSvId - GPS_SV_ID_MIN;
         } else if (navInfo.gnssSvType == GNSS_SV_TYPE_GLONASS) {
+            if (navInfo.gnssSvId < GLO_SV_ID_MIN || navInfo.gnssSvId > GLO_SV_ID_MAX) continue;
             offset = GLO_SV_INDEX_OFFSET + navInfo.gnssSvId - GLO_SV_ID_MIN;
         } else if (navInfo.gnssSvType == GNSS_SV_TYPE_BEIDOU) {
+            if (navInfo.gnssSvId < BDS_SV_ID_MIN || navInfo.gnssSvId > BDS_SV_ID_MAX) continue;
             offset = BDS_SV_INDEX_OFFSET + navInfo.gnssSvId - BDS_SV_ID_MIN;
         } else if (navInfo.gnssSvType == GNSS_SV_TYPE_GALILEO) {
+            if (navInfo.gnssSvId < GAL_SV_ID_MIN || navInfo.gnssSvId > GAL_SV_ID_MAX) continue;
             offset = GAL_SV_INDEX_OFFSET + navInfo.gnssSvId - GAL_SV_ID_MIN;
         } else if (navInfo.gnssSvType == GNSS_SV_TYPE_QZSS) {
+            if (navInfo.gnssSvId < QZSS_SV_ID_MIN || navInfo.gnssSvId > QZSS_SV_ID_MAX) continue;
             offset = QZSS_SV_INDEX_OFFSET + navInfo.gnssSvId - QZSS_SV_ID_MIN;
         } else if (navInfo.gnssSvType ==GNSS_SV_TYPE_NAVIC) {
+            if (navInfo.gnssSvId < NAVIC_SV_ID_MIN || navInfo.gnssSvId > NAVIC_SV_ID_MAX) continue;
             offset = NAVIC_SV_INDEX_OFFSET + navInfo.gnssSvId - NAVIC_SV_ID_MIN;
+        } else {
+            continue;
         }
         mNav[offset].mSvType = navInfo.gnssSvType;
         mNav[offset].mSvId   = navInfo.gnssSvId;

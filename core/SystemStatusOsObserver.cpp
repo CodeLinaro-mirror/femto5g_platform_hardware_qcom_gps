@@ -286,7 +286,17 @@ void SystemStatusOsObserver::notify(IDataItemCore* di) {
             mDataItem->stringify(dataItemStr);
             LOC_LOGd("[SystemStatusOsObserver] notify: %s", dataItemStr.c_str());
             auto iter = mParent->mCachedDataItemMap.find(mDataItem->getId());
-            if (iter != mParent->mCachedDataItemMap.end() &&
+            bool allowForcedUpdate = false;
+            if (NETWORKINFO_DATA_ITEM_ID == mDataItem->getId()) {
+                NetworkInfoDataItem* networkInfo =
+                        static_cast<NetworkInfoDataItem*>(mDataItem);
+                allowForcedUpdate = networkInfo->mAllowForcedUpdate;
+            }
+            if (allowForcedUpdate) {
+                LOC_LOGd("force notify for network info");
+            }
+            if (!allowForcedUpdate &&
+                    iter != mParent->mCachedDataItemMap.end() &&
                     mParent->mCachedDataItemMap[mDataItem->getId()]->equal(mDataItem)) {
                 LOC_LOGd("data item found in cache and remain the same");
                 delete mDataItem;
@@ -319,7 +329,8 @@ void SystemStatusOsObserver::notify(IDataItemCore* di) {
 }
 
 void SystemStatusOsObserver::eventConnectionStatus(bool connected, int8_t type,
-                           bool roaming, NetworkHandle networkHandle, const string& apn) {
+                           bool roaming, NetworkHandle networkHandle, const string& apn,
+                           bool allowForcedUpdate) {
     // Track all connected networks to correctly compute allTypes.
     if (connected) {
         NetworkConnInfo info = {type, roaming, apn};
@@ -372,7 +383,7 @@ void SystemStatusOsObserver::eventConnectionStatus(bool connected, int8_t type,
              connected, type, networkHandle, allTypes, activeType, activeHandle);
 
     IDataItemCore* di = new NetworkInfoDataItem(activeType, isAvailable,
-            isConnected, activeRoaming, activeHandle, activeApn);
+            isConnected, activeRoaming, activeHandle, activeApn, allowForcedUpdate);
     notify(di);
 }
 

@@ -148,7 +148,8 @@ public:
                         bool connected = false,
                         bool roaming = false,
                         uint64_t networkHandle = 0,
-                        std::string apn = "") {
+                        std::string apn = "",
+                        bool allowForcedUpdate = false) {
         mId = NETWORKINFO_DATA_ITEM_ID;
         mName = NETWORKINFO_CARD;
         mNetInfo.mType = type;
@@ -162,6 +163,7 @@ public:
         //Bit 1: 1 - WiFi network connected, 0 - disconnected.
         mNetInfo.mAllTypes = connected ? (1<<type) : 0;
         copyStringToCharArray(apn, mNetInfo.mApn, sizeof(mNetInfo.mApn));
+        mAllowForcedUpdate = allowForcedUpdate;
         setBlobPtr((void*)(&mNetInfo), sizeof(LocNetworkInfo));
     }
     virtual void stringify(std::string& valueStr) override;
@@ -184,6 +186,8 @@ public:
 
 //Data members
    LocNetworkInfo mNetInfo;
+   // Bypass cache equality check for this network status indication.
+   bool mAllowForcedUpdate;
 };
 
 class ENHDataItem: public IDataItemCore {

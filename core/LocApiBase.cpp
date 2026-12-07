@@ -769,6 +769,10 @@ void LocApiBase::getNtnConfigSignalMask(LocApiResponse* /*adapterResponse*/)
 DEFAULT_IMPL()
 #endif
 
+void LocApiBase::getNavMsgAuthStatus(GnssSvType /*svType*/, uint32_t /*sessionId*/,
+            LocApiResponse* /*adapterResponse*/)
+DEFAULT_IMPL()
+
 void LocApiBase::setNtnConfigSignalMask(GnssSignalTypeMask /*gpsSignalTypeConfigMask*/,
             LocApiResponse* /*adapterResponse*/)
 DEFAULT_IMPL()

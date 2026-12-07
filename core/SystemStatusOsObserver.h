@@ -108,7 +108,8 @@ public:
 
     //Event system status events, each data item should map to one function below
     void eventConnectionStatus(bool connected, int8_t type,
-                           bool roaming, NetworkHandle networkHandle, const string& apn);
+                           bool roaming, NetworkHandle networkHandle, const string& apn,
+                           bool allowForcedUpdate = false);
     void eventOptInStatus(bool userConsent);
     void eventRegionAllowedStatus(bool regionAllowed);
     void eventWifiHardwareStatus(bool isWifiEnabled);
