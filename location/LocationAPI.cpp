@@ -686,28 +686,6 @@ LocationAPI::gnssNiResponse(uint32_t id, GnssNiResponse response)
     pthread_mutex_unlock(&gDataMutex);
 }
 
-void LocationAPI::enableNetworkProvider() {
-    void* libHandle = nullptr;
-    enableProviderGetter* setter = (enableProviderGetter*)dlGetSymFromLib(libHandle,
-            "liblocationservice_glue.so", "enableNetworkProvider");
-    if (setter != nullptr) {
-        (*setter)();
-    } else {
-        LOC_LOGe("dlGetSymFromLib failed for liblocationservice_glue.so");
-    }
-}
-
-void LocationAPI::disableNetworkProvider() {
-    void* libHandle = nullptr;
-    disableProviderGetter* setter = (disableProviderGetter*)dlGetSymFromLib(libHandle,
-            "liblocationservice_glue.so", "disableNetworkProvider");
-    if (setter != nullptr) {
-        (*setter)();
-    } else {
-        LOC_LOGe("dlGetSymFromLib failed for liblocationservice_glue.so");
-    }
-}
-
 void LocationAPI::startNetworkLocation(trackingCallback* callback) {
     void* libHandle = nullptr;
     getSingleNetworkLocationGetter* setter =
@@ -1097,6 +1075,33 @@ void LocationControlAPI::powerStateEvent(PowerStateType powerState) {
         gData.batchingInterface->updateSystemPowerState(powerState);
     } else {
         LOC_LOGv("No batching interface available.");
+    }
+
+    pthread_mutex_unlock(&gDataMutex);
+}
+
+void LocationControlAPI::odcpiInit(const odcpiRequestCallback& callback,
+                                   OdcpiPrioritytype priority, OdcpiCallbackTypeMask typeMask) {
+    pthread_mutex_lock(&gDataMutex);
+
+    if (gData.gnssInterface != NULL) {
+        gData.gnssInterface->odcpiInit(callback, priority, typeMask);
+    }
+    else {
+        LOC_LOGe("No gnss interface available for Location Control API");
+    }
+
+    pthread_mutex_unlock(&gDataMutex);
+}
+
+void LocationControlAPI::deRegisterOdcpi(OdcpiPrioritytype priority, OdcpiCallbackTypeMask typeMask) {
+    pthread_mutex_lock(&gDataMutex);
+
+    if (gData.gnssInterface != NULL) {
+        gData.gnssInterface->deRegisterOdcpi(priority, typeMask);
+    }
+    else {
+        LOC_LOGe("No gnss interface available for Location Control API");
     }
 
     pthread_mutex_unlock(&gDataMutex);

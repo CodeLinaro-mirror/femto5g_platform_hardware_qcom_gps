@@ -120,7 +120,7 @@ extern "C" {
 #if !defined(OPENWRT_BUILD) && !defined(OFF_TARGET) && !defined(FEATURE_EXTERNAL_AP)
 #define strlcat g_strlcat
 #define strlcpy g_strlcpy
-#elif defined(OFF_TARGET)
+#elif defined(OFF_TARGET) || defined(FEATURE_EXTERNAL_AP)
 #define strlcat strncat
 #define strlcpy strncpy
 #endif
