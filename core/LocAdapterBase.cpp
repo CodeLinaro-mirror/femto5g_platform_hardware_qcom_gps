@@ -426,4 +426,14 @@ void LocAdapterBase::reportNtnStatusEvent(LocationError status,
 DEFAULT_IMPL()
 void LocAdapterBase::reportNtnConfigUpdateEvent(const GnssSignalTypeMask& gpsSignalTypeConfigMask)
 DEFAULT_IMPL()
+
+// Adapters other than GnssAdapter ignore distance based tracking fixes. Not DEFAULT_IMPL(),
+// as that would log for every adapter on every fix.
+bool LocAdapterBase::reportDbtPositionEvent(const UlpLocation& /*location*/,
+                                            const GpsLocationExtended& /*locationExtended*/,
+                                            enum loc_sess_status /*status*/,
+                                            LocPosTechMask /*loc_technology_mask*/)
+{
+    return false;
+}
 } // namespace loc_core

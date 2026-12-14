@@ -563,8 +563,10 @@ void LocApiBase::geofenceStatus(GeofenceStatusAvailable available)
 void LocApiBase::reportDBTPosition(UlpLocation &location, GpsLocationExtended &locationExtended,
                                    enum loc_sess_status status, LocPosTechMask loc_technology_mask)
 {
-    TO_ALL_LOCADAPTERS(mLocAdapters[i]->reportPositionEvent(location, locationExtended, status,
-                                                            loc_technology_mask));
+    // Dedicated entry point, DBT fixes must reach distance based tracking clients only
+    // loop through adapters, and deliver to the first handling adapter.
+    TO_1ST_HANDLING_LOCADAPTERS(mLocAdapters[i]->reportDbtPositionEvent(location,
+            locationExtended, status, loc_technology_mask));
 }
 
 void LocApiBase::reportLocations(Location* locations, size_t count, BatchingMode batchingMode)

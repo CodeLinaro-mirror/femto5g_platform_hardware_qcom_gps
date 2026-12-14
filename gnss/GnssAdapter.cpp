@@ -3049,10 +3049,13 @@ GnssAdapter::stopClientSessions(LocationAPI* client, bool eraseSession)
         if (client == it->first.client) {
             mLocApi->stopDistanceBasedTracking(it->first.id, new LocApiResponse(*getContext(),
                           [this, client, id=it->first.id, eraseSession] (LocationError err) {
-                    if (LOCATION_ERROR_SUCCESS == err) {
-                        if (eraseSession)
-                            eraseTrackingSession(client, id);
+                    if (LOCATION_ERROR_SUCCESS != err) {
+                        LOC_LOGe("DBT stop failed, client %p id %u err %u", client, id, err);
                     }
+                    // erase even if the stop failed: the client is going away, and a
+                    // leftover session would block every later distance based start
+                    if (eraseSession)
+                        eraseTrackingSession(client, id);
                 }
             ));
         }
@@ -3545,6 +3548,15 @@ GnssAdapter::startTrackingCommand(LocationAPI* client, const TrackingOptions& op
                 err = LOCATION_ERROR_CALLBACK_MISSING;
             } else if (0 == mOptions.size) {
                 err = LOCATION_ERROR_INVALID_PARAMETER;
+            } else if (mOptions.minDistance > 0 &&
+                       !mAdapter.mDistanceBasedTrackingSessions.empty()) {
+                // only one distance based tracking session across all clients
+                LOC_LOGe("DBT session already active, rejecting client %p session %u",
+                         mClient, mSessionId);
+                err = LOCATION_ERROR_NOT_SUPPORTED;
+            }
+            if (LOCATION_ERROR_SUCCESS != err) {
+                mAdapter.reportResponse(mClient, err, mSessionId);
             } else {
 
                 if (mOptions.minInterval < MIN_TRACKING_INTERVAL) {
@@ -3592,11 +3604,9 @@ GnssAdapter::startTrackingCommand(LocationAPI* client, const TrackingOptions& op
                     mAdapter.saveTrackingSession(mClient, mSessionId, mOptions);
                     mApi.startDistanceBasedTracking(mSessionId, mOptions,
                             new LocApiResponse(*mAdapter.getContext(),
-                            [&mAdapter = mAdapter, mSessionId = mSessionId, mClient = mClient,
-                            &mApi = mApi]
+                            [&mAdapter = mAdapter, mSessionId = mSessionId, mClient = mClient]
                             (LocationError err) {
-                        if (ENGINE_LOCK_STATE_DISABLED != mApi.getEngineLockState() &&
-                            LOCATION_ERROR_SUCCESS != err) {
+                        if (LOCATION_ERROR_SUCCESS != err) {
                             mAdapter.eraseTrackingSession(mClient, mSessionId);
                         }
                         mAdapter.reportResponse(mClient, err, mSessionId);
@@ -3850,19 +3860,34 @@ GnssAdapter::updateTrackingOptionsCommand(LocationAPI* client, uint32_t id,
                 // Now update session as required
                 if (isTimeBased && mOptions.minDistance > 0) {
                     // switch from time based to distance based
-                    // Api doesn't support multiple clients for time based tracking, so mutiplex
-                    bool reportToClientWithNoWait =
-                        mAdapter.stopTimeBasedTrackingMultiplex(mClient, mSessionId);
-                    // erases the time based Session
-                    mAdapter.eraseTrackingSession(mClient, mSessionId);
-                    if (reportToClientWithNoWait) {
-                        mAdapter.reportResponse(mClient, LOCATION_ERROR_SUCCESS, mSessionId);
+                    if (!mAdapter.mDistanceBasedTrackingSessions.empty()) {
+                        // only one distance based tracking session across all clients,
+                        // the time based session is left untouched
+                        LOC_LOGe("DBT session already active, rejecting client %p session %u",
+                                 mClient, mSessionId);
+                        mAdapter.reportResponse(mClient, LOCATION_ERROR_NOT_SUPPORTED,
+                                                mSessionId);
+                    } else {
+                        // stopping the time based session is cleanup only, the client gets
+                        // the result of the distance based start
+                        // Api doesn't support multiple clients for time based tracking,
+                        // so mutiplex
+                        mAdapter.stopTimeBasedTrackingMultiplex(mClient, mSessionId, false);
+                        // erases the time based Session
+                        mAdapter.eraseTrackingSession(mClient, mSessionId);
+                        // saves as distance based Session
+                        mAdapter.saveTrackingSession(mClient, mSessionId, mOptions);
+                        mApi.startDistanceBasedTracking(mSessionId, mOptions,
+                                new LocApiResponse(*mAdapter.getContext(),
+                                [&mAdapter = mAdapter, mSessionId = mSessionId,
+                                mClient = mClient]
+                                (LocationError err) {
+                            if (LOCATION_ERROR_SUCCESS != err) {
+                                mAdapter.eraseTrackingSession(mClient, mSessionId);
+                            }
+                            mAdapter.reportResponse(mClient, err, mSessionId);
+                        }));
                     }
-                    // saves as distance based Session
-                    mAdapter.saveTrackingSession(mClient, mSessionId, mOptions);
-                    mApi.startDistanceBasedTracking(mSessionId, mOptions,
-                            new LocApiResponse(*mAdapter.getContext(),
-                                        [] (LocationError /*err*/) {}));
                 } else if (isDistanceBased && mOptions.minDistance == 0) {
                     // switch from distance based to time based
                     mAdapter.eraseTrackingSession(mClient, mSessionId);
@@ -4035,12 +4060,13 @@ GnssAdapter::stopTrackingCommand(LocationAPI* client, uint32_t id)
 }
 
 bool
-GnssAdapter::stopTimeBasedTrackingMultiplex(LocationAPI* client, uint32_t id)
+GnssAdapter::stopTimeBasedTrackingMultiplex(LocationAPI* client, uint32_t id,
+                                            bool reportResponseToClient)
 {
     bool reportToClientWithNoWait = true;
 
     if (1 == mTimeBasedTrackingSessions.size()) {
-        stopTracking(client, id);
+        stopTracking(client, id, reportResponseToClient);
         mPreciseType = PRECISE_TYPE_UNKNOWN;
         mCorrectionType = CORRECTION_TYPE_DEFAULT;
         // need to wait for QMI callback
@@ -4073,7 +4099,13 @@ GnssAdapter::stopTimeBasedTrackingMultiplex(LocationAPI* client, uint32_t id)
 
             if (!priorOptions.equalsInTimeBasedRequest(multiplexedOptions)) {
                 // restart time based tracking with the newly updated options
-                startTimeBasedTracking(client, id, multiplexedOptions);
+                if (reportResponseToClient) {
+                    startTimeBasedTracking(client, id, multiplexedOptions);
+                } else {
+                    // restart on behalf of the remaining sessions only, so that its
+                    // result is neither reported to nor erases the stopped session
+                    startTimeBasedTracking(nullptr, 0, multiplexedOptions);
+                }
                 // need to wait for QMI callback
                 reportToClientWithNoWait = false;
             }
@@ -4084,14 +4116,16 @@ GnssAdapter::stopTimeBasedTrackingMultiplex(LocationAPI* client, uint32_t id)
 }
 
 void
-GnssAdapter::stopTracking(LocationAPI* client, uint32_t id)
+GnssAdapter::stopTracking(LocationAPI* client, uint32_t id, bool reportResponseToClient)
 {
     // client is nullptr when we want to stop any tracking session,
     // e.g. when suspend.
     mLocApi->stopTimeBasedTracking((nullptr == client) ? nullptr :
             new LocApiResponse(*getContext(),
-                               [this, client, id] (LocationError err) {
-        reportResponse(client, err, id);
+                               [this, client, id, reportResponseToClient] (LocationError err) {
+        if (reportResponseToClient) {
+            reportResponse(client, err, id);
+        }
         locReleaseWakeLock();
         mIsWakeLockActive = false;
     }));
@@ -4614,6 +4648,40 @@ GnssAdapter::reportPositionEvent(const UlpLocation& ulpLocation,
         sendMsg((const LocMsg*)pLocMsg, (uint32_t)pvtReportTimeDelta);
     }
 }
+
+bool
+GnssAdapter::reportDbtPositionEvent(const UlpLocation& ulpLocation,
+                                    const GpsLocationExtended& locationExtended,
+                                    enum loc_sess_status status,
+                                    LocPosTechMask techMask)
+{
+    // distance based tracking fix: only for the distance based tracking client,
+    // not sent to engine hub, NMEA or the SPE report path
+    struct MsgReportDbtPosition : public LocMsg {
+        GnssAdapter& mAdapter;
+        const UlpLocation mUlpLocation;
+        const GpsLocationExtended mLocationExtended;
+        const enum loc_sess_status mStatus;
+        const LocPosTechMask mTechMask;
+        inline MsgReportDbtPosition(GnssAdapter& adapter,
+                                    const UlpLocation& ulpLocation,
+                                    const GpsLocationExtended& locationExtended,
+                                    enum loc_sess_status status,
+                                    LocPosTechMask techMask) :
+            LocMsg(),
+            mAdapter(adapter),
+            mUlpLocation(ulpLocation),
+            mLocationExtended(locationExtended),
+            mStatus(status),
+            mTechMask(techMask) {}
+        inline virtual void proc() const {
+            mAdapter.reportDbtPosition(mUlpLocation, mLocationExtended, mStatus, mTechMask);
+        }
+    };
+
+    sendMsg(new MsgReportDbtPosition(*this, ulpLocation, locationExtended, status, techMask));
+    return true;
+}
 void
 GnssAdapter::reportPropogatedPuncEvent(LocGpsLocation location)
 {
@@ -4674,6 +4742,17 @@ GnssAdapter::reportEnginePositionsEvent(unsigned int count,
 }
 
 bool GnssAdapter::needReportForClient(LocationAPI* client, enum loc_sess_status status) {
+    if (client != nullptr) {
+        // A distance-based tracking client gets its fixes from reportDbtPosition() only.
+        // A client has a single session at a time (LocationClientApi), and Android
+        // clients do not use distance-based tracking.
+        for (auto it = mDistanceBasedTrackingSessions.begin();
+                it != mDistanceBasedTrackingSessions.end(); ++it) {
+            if (it->first.client == client) {
+                return false;
+            }
+        }
+    }
     // An M5-only time-based tracking client must never receive a position report.
     // Android shares one LocationAPI instance across multiple logical sessions,
     // so do not suppress reports when that instance also has a non-M5 session.
@@ -4694,17 +4773,8 @@ bool GnssAdapter::needReportForClient(LocationAPI* client, enum loc_sess_status 
             return false;
         }
     }
-    if (LOC_SESS_SUCCESS == status || (client == nullptr && LOC_SESS_INTERMEDIATE == status &&
-                mDistanceBasedTrackingSessions.size() > 0)) {
+    if (LOC_SESS_SUCCESS == status) {
         return true;
-    }
-    if (status != LOC_SESS_FAILURE) {
-        for (auto it = mDistanceBasedTrackingSessions.begin();
-                it != mDistanceBasedTrackingSessions.end(); ++it) {
-            if (it->first.client == client) { // Always report intermediate fixes to dbt clients
-                return true;
-            }
-        }
     }
     for (auto it = mTimeBasedTrackingSessions.begin();
             it != mTimeBasedTrackingSessions.end(); ++it) {
@@ -4941,6 +5011,45 @@ GnssAdapter::reportPosition(const UlpLocation& ulpLocation,
                 mLocApi->injectPosition(locationInfo, false);
             }
         }
+    }
+}
+
+// distance based tracking fix, reported to the client of the only distance based
+// tracking session (see MsgStartTracking)
+void
+GnssAdapter::reportDbtPosition(const UlpLocation& ulpLocation,
+                               const GpsLocationExtended& locationExtended,
+                               enum loc_sess_status status,
+                               LocPosTechMask techMask)
+{
+    if (LOC_SESS_FAILURE == status) {
+        LOC_LOGd("failed DBT fix, drop");
+        return;
+    }
+    if (mDistanceBasedTrackingSessions.empty()) {
+        LOC_LOGd("no distance based tracking session, drop DBT fix");
+        return;
+    }
+    LocationAPI* client = mDistanceBasedTrackingSessions.begin()->first.client;
+    auto it = mClientData.find(client);
+    if (it == mClientData.end()) {
+        LOC_LOGw("DBT client %p not found, drop DBT fix", client);
+        return;
+    }
+    LOC_LOGd("DBT fix to client %p, status %d, techMask 0x%x", client, status, techMask);
+
+    GnssLocationInfoNotification locationInfo = {};
+    convertLocationInfo(locationInfo, locationExtended, status);
+    convertLocation(locationInfo.location, ulpLocation, locationExtended, status);
+    fillElapsedRealTime(locationExtended, locationInfo);
+
+    if (nullptr != it->second.gnssLocationInfoCb) {
+        it->second.gnssLocationInfoCb(locationInfo);
+    } else if (nullptr != it->second.trackingCb) {
+        mContext->getLBSProxyBase()->populateAltitudeAndBroadCast(locationInfo.location,
+            [ cb=it->second.trackingCb ] (Location location) {
+                cb(location);
+            });
     }
 }
 
