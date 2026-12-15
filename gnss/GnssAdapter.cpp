@@ -44,6 +44,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netdb.h>
+#include <new>
 #include <GnssAdapter.h>
 #include <LocGlinkBase.h>
 #include <string>
@@ -3130,8 +3131,7 @@ GnssAdapter::updateClientsEventMask()
     ** engine hub is loaded successfully).
     ** Note: this need to be called from msg queue thread.
     */
-    if (1 == ContextBase::mGps_conf.EXTERNAL_DR_ENABLED ||
-        (true == isPreciseEnabled())) {
+    if (ContextBase::mIzat_process_conf.engineServiceEnabled) {
         mask |= LOC_API_ADAPTER_BIT_GNSS_MEASUREMENT;
         mask |= LOC_API_ADAPTER_BIT_GNSS_SV_POLYNOMIAL_REPORT;
         mask |= LOC_API_ADAPTER_BIT_PARSED_UNPROPAGATED_POSITION_REPORT;
@@ -3151,8 +3151,10 @@ GnssAdapter::updateClientsEventMask()
         if (mNHzNeeded) {
             mask |= LOC_API_ADAPTER_BIT_GNSS_NHZ_MEASUREMENT;
         }
-        LOC_LOGd("Auto usecase, Enable MEAS/POLY/EPHEMERIS - mask 0x%" PRIx64 "",
-                mask);
+        LOC_LOGd("engine service enabled %d, "
+                 "Enable MEAS/POLY/EPHEMERIS - mask 0x%" PRIx64,
+                 ContextBase::mIzat_process_conf.engineServiceEnabled,
+                 mask);
     } else if (true == isStandAloneCDParserPELib()) {
         mask |= LOC_API_ADAPTER_BIT_GNSS_SV_POLYNOMIAL_REPORT;
         mask |= LOC_API_ADAPTER_BIT_PARSED_UNPROPAGATED_POSITION_REPORT;
@@ -6070,9 +6072,6 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
             if (!(mOdcpiStateMask & ODCPI_REQ_ACTIVE)  && false == mOdcpiTimer.isActive()) {
                 fireOdcpiRequest(request);
                 mOdcpiStateMask |= ODCPI_REQ_ACTIVE;
-                if (nullptr != mEsStatusCb) {
-                    mEsStatusCb(request.isEmergencyMode);
-                }
                 mOdcpiTimer.start();
                 sendEmergencyCallStatusEvent = true;
             // if the current active odcpi session is non-emergency, and the new
@@ -6082,9 +6081,6 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
                        true == request.isEmergencyMode) {
                 fireOdcpiRequest(request);
                 mOdcpiStateMask |= ODCPI_REQ_ACTIVE;
-                if (nullptr != mEsStatusCb) {
-                    mEsStatusCb(request.isEmergencyMode);
-                }
                 if (true == mOdcpiTimer.isActive()) {
                     mOdcpiTimer.restart();
                 } else {
@@ -6096,9 +6092,6 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
             // before requesting new ODCPI to avoid spamming ODCPI requests
             } else if (!(mOdcpiStateMask & ODCPI_REQ_ACTIVE) && true == mOdcpiTimer.isActive()) {
                 mOdcpiStateMask |= ODCPI_REQ_ACTIVE;
-                if (nullptr != mEsStatusCb) {
-                    mEsStatusCb(request.isEmergencyMode);
-                }
                 sendEmergencyCallStatusEvent = true;
             }
             mOdcpiRequest = request;
@@ -6114,22 +6107,12 @@ void GnssAdapter::requestOdcpi(const OdcpiRequestInfo& request)
             LOC_LOGd("request: type %d, isEmergency %d", request.type, request.isEmergencyMode);
             fireOdcpiRequest(request);
             mOdcpiStateMask = 0;
-            sendEmergencyCallStatusEvent = true;
-            if (nullptr != mEsStatusCb) {
-                mEsStatusCb(false);
-            }
         } else {
             LOC_LOGe("Invalid ODCPI request type.");
         }
 
-        // Raise InEmergencyCall event
         if (sendEmergencyCallStatusEvent && request.isEmergencyMode) {
-            SystemStatus* systemstatus = getSystemStatus();
-            if (nullptr != systemstatus) {
-                systemstatus->eventInEmergencyCall(0 != mOdcpiStateMask);
-            } else {
-                LOC_LOGe("Failed to get system status instance.");
-            }
+            sendEmergencyStatus();
         }
     } else {
         LOC_LOGw("ODCPI request not supported");
@@ -6525,6 +6508,17 @@ void GnssAdapter::odcpiTimerExpire()
         mInjectedWifiFixUsed = true;
 
         mOdcpiTimer.stop();
+        sendEmergencyStatus();
+    }
+}
+
+void GnssAdapter::sendEmergencyStatus() {
+    if (nullptr != mEsStatusCb) {
+        mEsStatusCb(mInEmergency);
+    }
+    SystemStatus* systemstatus = getSystemStatus();
+    if (nullptr != systemstatus) {
+        systemstatus->eventInEmergencyCall(mInEmergency);
     }
 }
 
@@ -8041,31 +8035,30 @@ void GnssAdapter::initRobustLocationConfig() {
     }
 }
 
-void GnssAdapter::configRobustLocation(bool enable, bool enableFor911) {
+void GnssAdapter::configRobustLocation(bool enable, bool enableFor911,
+        LocApiResponse* locApiResponse) {
 
     mLocConfigInfo.robustLocationConfigInfo.isValid = true;
     mLocConfigInfo.robustLocationConfigInfo.enable = enable;
     mLocConfigInfo.robustLocationConfigInfo.enableFor911 = enableFor911;
 
-    configRobustLocation();
+    configRobustLocation(locApiResponse);
 }
 
-void GnssAdapter::configRobustLocation() {
+void GnssAdapter::configRobustLocation(LocApiResponse* locApiResponse) {
 
     bool enable = false;
     bool enableFor911 = false;
 
-    if (mRlFeatureQwesEnabled) {
-        if (isInSession()) {
-            enable = mLocConfigInfo.robustLocationConfigInfo.enable;
-            enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
-        } else {
-            enable = false;
-            enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
-        }
-
-        mLocApi->configRobustLocation(enable, enableFor911, nullptr, true);
+    if (isInSession()) {
+        enable = mLocConfigInfo.robustLocationConfigInfo.enable;
+        enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
+    } else {
+        enable = false;
+        enableFor911 = mLocConfigInfo.robustLocationConfigInfo.enableFor911;
     }
+
+    mLocApi->configRobustLocation(enable, enableFor911, locApiResponse, true);
 }
 
 uint32_t GnssAdapter::configRobustLocationCommand(
@@ -8091,12 +8084,17 @@ uint32_t GnssAdapter::configRobustLocationCommand(
             mEnable(enable),
             mEnableForE911(enableForE911) {}
         inline virtual void proc() const {
-            LocationError err = LOCATION_ERROR_NOT_SUPPORTED;
-            if (mAdapter.mRlFeatureQwesEnabled) {
-                err = LOCATION_ERROR_SUCCESS;
-                mAdapter.configRobustLocation(mEnable, mEnableForE911);
+            LocApiResponse* locApiResponse = new (std::nothrow) LocApiResponse(
+                    *mAdapter.getContext(),
+                    [&mAdapter = mAdapter, sessionId = mSessionId] (LocationError err) {
+                        mAdapter.reportResponse(err, sessionId);
+                    });
+            if (!locApiResponse) {
+                LOC_LOGe("memory alloc failed");
+                mAdapter.reportResponse(LOCATION_ERROR_GENERAL_FAILURE, mSessionId);
+                return;
             }
-            mAdapter.reportResponse(err, mSessionId);
+            mAdapter.configRobustLocation(mEnable, mEnableForE911, locApiResponse);
         }
     };
 

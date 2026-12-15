@@ -405,6 +405,7 @@ class GnssAdapter : public LocAdapterBase {
     }
     inline void injectOdcpi(const Location& location);
     void fireOdcpiRequest(const OdcpiRequestInfo& request);
+    void sendEmergencyStatus();
     inline void setAddressRequestCb(const std::function<void(const Location&)>& addressRequestCb)
     { mAddressRequestCb = addressRequestCb;}
     inline void injectLocationAndAddr(const Location& location, const GnssCivicAddress& addr)
@@ -522,8 +523,10 @@ public:
     void resetSvConfig(uint32_t sessionId);
     void configLeverArm(uint32_t sessionId, const LeverArmConfigInfo& configInfo);
     void initRobustLocationConfig(); // Initial RL Config
-    void configRobustLocation(bool enable, bool enableForE911); // Command based config
-    void configRobustLocation(); // Session based config
+    void configRobustLocation(bool enable, bool enableForE911,
+            LocApiResponse* locApiResponse = nullptr); // Command based config
+    void configRobustLocation(
+            LocApiResponse* locApiResponse = nullptr); // Session based config
     void configMinGpsWeek(uint32_t sessionId, uint16_t minGpsWeek);
     void injectMmfData(uint32_t sessionId, const GnssMapMatchedData& mapData);
     /* ==== NI ============================================================================= */
